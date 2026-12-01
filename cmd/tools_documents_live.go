@@ -10,8 +10,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// newMCPClient builds the authenticated MCP client used by commands that call
+// tools. Tests replace it to serve MCP responses from an in-memory transport.
+var newMCPClient = auth.NewClient
+
 func executeMCPTool(cmd *cobra.Command, toolName string, arguments map[string]any) error {
-	client, err := auth.NewClient()
+	client, err := newMCPClient()
 	if err != nil {
 		return err
 	}

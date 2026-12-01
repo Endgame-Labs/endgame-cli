@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/Endgame-Labs/endgame-cli/pkg/auth"
 	"github.com/spf13/cobra"
 )
 
@@ -12,7 +11,7 @@ var threadFollowupCmd = &cobra.Command{
 	Short: "Fetch the latest status for an existing operation",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		client, err := auth.NewClient()
+		client, err := newMCPClient()
 		if err != nil {
 			return err
 		}
