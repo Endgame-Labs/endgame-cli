@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/Endgame-Labs/endgame-cli/pkg/auth"
 	"github.com/Endgame-Labs/endgame-cli/pkg/endgame"
 	"github.com/spf13/cobra"
 )
@@ -25,7 +24,7 @@ var threadContinueCmd = &cobra.Command{
 			return fmt.Errorf("--thread-id is required")
 		}
 
-		client, err := auth.NewClient()
+		client, err := newMCPClient()
 		if err != nil {
 			return err
 		}

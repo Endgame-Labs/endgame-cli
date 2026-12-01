@@ -123,7 +123,67 @@ func Save(config Config) error {
 		return err
 	}
 
-	return os.WriteFile(configPath, data, 0600)
+	return writeFileAtomic(configPath, data)
+}
+
+// writeFileAtomic replaces path with data so that the file is always 0600 and
+// never left half-written: it writes a 0600 temp file in the same directory,
+// fsyncs it, and renames it over path. A missing parent directory is created
+// with 0700; an existing one (normally $HOME) is left as it is.
+func writeFileAtomic(path string, data []byte) (err error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return fmt.Errorf("create token directory: %w", err)
+	}
+
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temp token file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer func() {
+		if err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	// CreateTemp already uses 0600 on Unix; Chmod makes the mode explicit
+	// regardless of platform defaults. On Windows it only clears read-only.
+	if err = tmp.Chmod(0600); err != nil {
+		return fmt.Errorf("set temp token file permissions: %w", err)
+	}
+	if _, err = tmp.Write(data); err != nil {
+		return fmt.Errorf("write temp token file: %w", err)
+	}
+	if err = tmp.Sync(); err != nil {
+		return fmt.Errorf("sync temp token file: %w", err)
+	}
+	if err = tmp.Close(); err != nil {
+		return fmt.Errorf("close temp token file: %w", err)
+	}
+	// os.Rename replaces an existing file on both Unix and Windows.
+	if err = os.Rename(tmpPath, path); err != nil {
+		return fmt.Errorf("replace token file: %w", err)
+	}
+
+	syncDir(dir)
+	return nil
+}
+
+// syncDir makes a completed rename durable on Unix. Windows cannot open a
+// directory for fsync, and the token file itself is already synced, so this
+// is best effort.
+func syncDir(dir string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return
+	}
+	_ = d.Sync()
+	_ = d.Close()
 }
 
 func Load() (*Config, error) {
@@ -252,6 +312,10 @@ func Login(options LoginOptions) error {
 		return fmt.Errorf("exchange authorization code: %w", err)
 	}
 
+	if strings.TrimSpace(token.RefreshToken) == "" {
+		return errors.New("login succeeded but no refresh token was returned; check offline_access / refresh-token configuration")
+	}
+
 	config := Config{
 		OAuth: &OAuthConfig{
 			ClientID:    clientID,
@@ -262,9 +326,6 @@ func Login(options LoginOptions) error {
 	}
 	if err := Save(config); err != nil {
 		return err
-	}
-	if strings.TrimSpace(token.RefreshToken) == "" {
-		return errors.New("login succeeded but no refresh token was returned; check offline_access / refresh-token configuration")
 	}
 
 	if email := emailFromOAuthToken(token); email != "" {
@@ -967,7 +1028,11 @@ func startCallbackServer(listener net.Listener, expectedState string, callbackCh
 	return server
 }
 
-func openBrowser(url string) error {
+// openBrowser launches the system browser. Tests replace it to drive the
+// OAuth callback without a real browser.
+var openBrowser = openSystemBrowser
+
+func openSystemBrowser(url string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":

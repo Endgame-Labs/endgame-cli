@@ -39,6 +39,32 @@ type ToolCallContent struct {
 
 type ToolCallResponse struct {
 	Content []ToolCallContent `json:"content"`
+	IsError bool              `json:"isError,omitempty"`
+}
+
+// ToolError reports a tool call that the MCP server completed as a JSON-RPC
+// success but whose result was marked isError. Message holds the tool's text
+// content, which normally explains what went wrong.
+type ToolError struct {
+	Tool    string
+	Message string
+}
+
+func (e *ToolError) Error() string {
+	if e.Message == "" {
+		return fmt.Sprintf("tool %s returned an error", e.Tool)
+	}
+	return fmt.Sprintf("tool %s returned an error: %s", e.Tool, e.Message)
+}
+
+func toolErrorMessage(content []ToolCallContent) string {
+	parts := make([]string, 0, len(content))
+	for _, item := range content {
+		if text := strings.TrimSpace(item.Text); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n")
 }
 
 type PromptResult struct {
@@ -284,6 +310,9 @@ func (c *Client) CallTool(name string, arguments any) (*ToolCallResponse, error)
 	var parsed ToolCallResponse
 	if err := json.Unmarshal(result, &parsed); err != nil {
 		return nil, fmt.Errorf("decode tool call result: %w", err)
+	}
+	if parsed.IsError {
+		return nil, &ToolError{Tool: name, Message: toolErrorMessage(parsed.Content)}
 	}
 	return &parsed, nil
 }

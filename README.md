@@ -84,7 +84,7 @@ Authentication uses OAuth against the public Endgame auth server.
 - browser login completes with authorization code + PKCE on a localhost callback
 - device login uses the production Connect device flow on `https://login.endgame.io/oauth2/device_authorization`
 - device login requests `openid profile email offline_access`
-- refreshable OAuth tokens are stored in `~/.endgame-auth.json`
+- refreshable OAuth tokens are stored in `~/.endgame-auth.json`, which is always written atomically with mode `0600`
 - `endgame auth status` verifies the saved token set against MCP
 
 For repeated CLI use, including agent-heavy workflows, the CLI does not refresh on every command and does not run a background daemon:
@@ -177,6 +177,8 @@ endgame tools <mcp_tool_name> --json '{"...":"..."}'
 ```
 
 `--json` may also be omitted when piping a JSON object on stdin.
+
+If the MCP server marks a tool result with `isError: true`, the CLI prints the tool's message to stderr and exits with status 1, so scripts can detect the failure. This applies to `tools`, `graph`, and `thread` commands.
 
 Examples:
 

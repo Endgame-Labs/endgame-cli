@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"github.com/Endgame-Labs/endgame-cli/pkg/auth"
 	"github.com/spf13/cobra"
 )
 
@@ -16,7 +15,7 @@ var threadNewCmd = &cobra.Command{
 			return err
 		}
 
-		client, err := auth.NewClient()
+		client, err := newMCPClient()
 		if err != nil {
 			return err
 		}
